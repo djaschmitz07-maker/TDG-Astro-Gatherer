@@ -1,0 +1,2643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Astro Gatherer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #070913;
+            overflow: hidden;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #ffffff;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* HUD Elements */
+        #hud {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-panel {
+            background: rgba(16, 24, 48, 0.78);
+            border: 1px solid rgba(99, 179, 237, 0.4);
+            backdrop-filter: blur(6px);
+            padding: 8px 12px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+
+        .hud-label {
+            font-size: 9.5px;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: #90cdf4;
+            margin-bottom: 2px;
+        }
+
+        .hud-value {
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .hud-credits {
+            color: #f6ad55;
+        }
+
+        /* Fuel Tank HUD Mini Bar */
+        .fuel-hud-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .fuel-bar-track {
+            width: 56px;
+            height: 7px;
+            background: rgba(0, 0, 0, 0.55);
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+
+        .fuel-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #38a169, #4fd1c5);
+            border-radius: 999px;
+            transition: width 0.1s linear, background 0.2s ease;
+        }
+
+        .fuel-bar-fill.low {
+            background: linear-gradient(90deg, #e53e3e, #fc8181);
+        }
+
+        /* Visual Touch Indicators */
+        .touch-zone-indicator {
+            position: absolute;
+            bottom: 20px;
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: 2px dashed rgba(255, 255, 255, 0.15);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            transition: all 0.15s ease;
+            color: rgba(255, 255, 255, 0.35);
+            font-size: 12px;
+            font-weight: 600;
+            z-index: 5;
+        }
+
+        #left-indicator {
+            left: 24px;
+        }
+
+        #right-indicator {
+            right: 24px;
+        }
+
+        .touch-zone-indicator.active {
+            border-color: #4fd1c5;
+            background: rgba(79, 209, 197, 0.18);
+            color: #4fd1c5;
+            transform: scale(1.08);
+        }
+
+        /* Overlay Modal */
+        #overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(7, 9, 19, 0.88);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            text-align: center;
+            z-index: 20;
+            transition: opacity 0.25s ease;
+        }
+
+        #overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal-card {
+            max-width: 520px;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+            touch-action: pan-y;
+            background: linear-gradient(145deg, #11182d, #0b1021);
+            border: 1px solid rgba(99, 179, 237, 0.38);
+            border-radius: 20px;
+            padding: 24px 20px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+        }
+
+        .modal-card * {
+            touch-action: pan-y;
+        }
+
+        h1 {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+            background: linear-gradient(90deg, #63b3ed, #4fd1c5);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            color: #a0aec0;
+            font-size: 13.5px;
+            line-height: 1.45;
+            margin-bottom: 16px;
+        }
+
+        .hub-stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(99, 179, 237, 0.28);
+            border-radius: 12px;
+            padding: 10px 6px;
+            margin-bottom: 16px;
+        }
+
+        .hub-stat-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .hub-stat-label {
+            font-size: 9.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #90cdf4;
+            margin-bottom: 2px;
+        }
+
+        .hub-stat-value {
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .hub-stat-value.credits-text {
+            color: #f6ad55;
+        }
+
+        .hub-stat-value.fuel-low-text {
+            color: #fc8181;
+        }
+
+        .controls-guide {
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 18px;
+            text-align: left;
+            font-size: 13px;
+            color: #e2e8f0;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 9px;
+        }
+
+        .control-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .badge {
+            background: rgba(79, 209, 197, 0.2);
+            color: #4fd1c5;
+            border: 1px solid rgba(79, 209, 197, 0.4);
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 11px;
+            margin-right: 10px;
+            min-width: 102px;
+            text-align: center;
+        }
+
+        .button-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+        }
+
+        button.primary-btn {
+            background: linear-gradient(135deg, #3182ce, #319795);
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 15px;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(49, 151, 149, 0.4);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            width: 100%;
+        }
+
+        button.primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(49, 151, 149, 0.6);
+        }
+
+        button.primary-btn:active {
+            transform: translateY(1px);
+        }
+
+        button.refuel-btn {
+            background: linear-gradient(135deg, #2f855a, #38a169);
+            color: #ffffff;
+            border: none;
+            padding: 14px 28px;
+            font-size: 15px;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(56, 161, 105, 0.38);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+            width: 100%;
+        }
+
+        button.refuel-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(56, 161, 105, 0.58);
+        }
+
+        button.refuel-btn:disabled {
+            background: #2d3748;
+            color: #a0aec0;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        button.market-btn {
+            background: linear-gradient(135deg, #dd6b20, #d69e2e);
+            color: #ffffff;
+            border: none;
+            padding: 14px 28px;
+            font-size: 15px;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(214, 158, 46, 0.35);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            width: 100%;
+        }
+
+        button.market-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(214, 158, 46, 0.55);
+        }
+
+        button.secondary-btn {
+            background: rgba(45, 55, 72, 0.78);
+            color: #e2e8f0;
+            border: 1px solid rgba(99, 179, 237, 0.45);
+            padding: 13px 28px;
+            font-size: 15px;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+            width: 100%;
+        }
+
+        button.secondary-btn:hover {
+            background: rgba(66, 153, 225, 0.25);
+            border-color: #63b3ed;
+            transform: translateY(-2px);
+        }
+
+        .hidden-section {
+            display: none !important;
+        }
+
+        /* Zone Selector Grid */
+        .zone-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+            margin-bottom: 16px;
+            text-align: left;
+        }
+
+        .zone-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(99, 179, 237, 0.35);
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+
+        .zone-card.locked {
+            opacity: 0.55;
+            border-color: rgba(160, 174, 192, 0.25);
+        }
+
+        .zone-card.active-zone {
+            border-color: #4fd1c5;
+            background: rgba(79, 209, 197, 0.12);
+        }
+
+        .zone-info-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .zone-info-sub {
+            font-size: 12px;
+            color: #90cdf4;
+            margin-top: 2px;
+        }
+
+        .mini-action-btn {
+            background: linear-gradient(135deg, #3182ce, #319795);
+            color: #fff;
+            border: none;
+            border-radius: 20px;
+            padding: 8px 16px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .mini-action-btn:disabled {
+            background: #2d3748;
+            color: #a0aec0;
+            cursor: not-allowed;
+        }
+
+        /* Marketplace Tabs & Items */
+        .market-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin-bottom: 14px;
+            background: rgba(0, 0, 0, 0.35);
+            padding: 5px;
+            border-radius: 12px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            color: #a0aec0;
+            border: none;
+            padding: 9px 6px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .tab-btn.active {
+            background: rgba(79, 209, 197, 0.22);
+            color: #4fd1c5;
+            border: 1px solid rgba(79, 209, 197, 0.45);
+        }
+
+        .market-ticker {
+            font-size: 12px;
+            color: #cbd5e0;
+            background: rgba(237, 137, 54, 0.14);
+            border: 1px solid rgba(237, 137, 54, 0.35);
+            border-radius: 8px;
+            padding: 7px 10px;
+            margin-bottom: 12px;
+        }
+
+        .market-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            margin-bottom: 14px;
+            text-align: left;
+        }
+
+        .market-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(99, 179, 237, 0.28);
+            border-radius: 12px;
+            padding: 11px 13px;
+        }
+
+        .item-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ore-swatch {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            border: 2px solid #cbd5e0;
+        }
+
+        .item-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .item-desc {
+            font-size: 11.5px;
+            color: #a0aec0;
+            margin-top: 2px;
+        }
+
+        .trend-up {
+            color: #48bb78;
+            font-weight: 700;
+        }
+
+        .trend-down {
+            color: #fc8181;
+            font-weight: 700;
+        }
+
+        .trend-flat {
+            color: #f6ad55;
+            font-weight: 700;
+        }
+
+        .sell-item-btn {
+            background: linear-gradient(135deg, #dd6b20, #d69e2e);
+            color: #ffffff;
+            border: none;
+            border-radius: 20px;
+            padding: 8px 14px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .sell-item-btn:hover {
+            filter: brightness(1.1);
+        }
+
+        .buy-item-btn {
+            background: linear-gradient(135deg, #3182ce, #319795);
+            color: #ffffff;
+            border: none;
+            border-radius: 20px;
+            padding: 8px 14px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .buy-item-btn:disabled {
+            background: #2d3748;
+            color: #718096;
+            cursor: not-allowed;
+        }
+
+        .empty-msg {
+            text-align: center;
+            color: #a0aec0;
+            font-size: 13px;
+            padding: 18px 10px;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 10px;
+        }
+
+        /* Status Toast */
+        #status-banner {
+            position: absolute;
+            top: 78px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(79, 209, 197, 0.2);
+            border: 1px solid #4fd1c5;
+            color: #e6fffa;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 10;
+            white-space: nowrap;
+        }
+
+        #status-banner.visible {
+            opacity: 1;
+        }
+
+        #status-banner.warning {
+            background: rgba(229, 62, 62, 0.35);
+            border-color: #fc8181;
+            color: #fff5f5;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Heads-Up Display -->
+    <div id="hud">
+        <div class="hud-panel">
+            <div class="hud-label">Fuel Tank</div>
+            <div class="fuel-hud-row">
+                <div class="hud-value" id="hud-fuel-num">100</div>
+                <div class="fuel-bar-track">
+                    <div class="fuel-bar-fill" id="hud-fuel-bar"></div>
+                </div>
+            </div>
+        </div>
+        <div class="hud-panel">
+            <div class="hud-label">Cargo Hold</div>
+            <div class="hud-value"><span id="cargo-val">0</span>/<span id="max-cargo-val">5</span></div>
+        </div>
+        <div class="hud-panel">
+            <div class="hud-label">Credits</div>
+            <div class="hud-value hud-credits"><span id="credits-val">20</span> CR</div>
+        </div>
+        <div class="hud-panel">
+            <div class="hud-label">Zone</div>
+            <div class="hud-value" id="wave-val">1</div>
+        </div>
+    </div>
+
+    <div id="status-banner">Mothership Arriving...</div>
+
+    <!-- Touch Visual Helpers -->
+    <div id="left-indicator" class="touch-zone-indicator">
+        <span>LEFT</span>
+        <span style="font-size:10px; opacity:0.7;">Turn Left</span>
+    </div>
+    <div id="right-indicator" class="touch-zone-indicator">
+        <span>RIGHT</span>
+        <span style="font-size:10px; opacity:0.7;">Turn Right</span>
+    </div>
+
+    <!-- Overlay Screens: Start Menu, Docked Hub, Zone Picker, Space Marketplace -->
+    <div id="overlay">
+        <div class="modal-card">
+            <h1 id="modal-title">ASTRO GATHERER</h1>
+            <p class="subtitle" id="modal-desc">
+                Push Astro Rocks into the Mothership's blue bay zone (max 5 rocks in hold). Watch your Fuel Tank—when red lights flash and alarm beeps, fly back through the blue bay to refuel!
+            </p>
+
+            <!-- Shared Hub Status Bar -->
+            <div class="hub-stats hidden-section" id="hub-stats">
+                <div class="hub-stat-item">
+                    <span class="hub-stat-label">Active Zone</span>
+                    <span class="hub-stat-value" id="hub-zone-val">Zone 1</span>
+                </div>
+                <div class="hub-stat-item">
+                    <span class="hub-stat-label">Fuel Tank</span>
+                    <span class="hub-stat-value" id="hub-fuel-val">100</span>
+                </div>
+                <div class="hub-stat-item">
+                    <span class="hub-stat-label">Cargo Hold</span>
+                    <span class="hub-stat-value" id="hub-cargo-val">0 / 5</span>
+                </div>
+                <div class="hub-stat-item">
+                    <span class="hub-stat-label">Credits</span>
+                    <span class="hub-stat-value credits-text" id="hub-credits-val">20 CR</span>
+                </div>
+            </div>
+
+            <!-- Initial Start Guide -->
+            <div class="controls-guide" id="controls-guide">
+                <div class="control-row">
+                    <span class="badge">Hold Left Side</span>
+                    <span>Thrust &amp; Turn Left (or Left Arrow)</span>
+                </div>
+                <div class="control-row">
+                    <span class="badge">Hold Right Side</span>
+                    <span>Thrust &amp; Turn Right (or Right Arrow)</span>
+                </div>
+                <div class="control-row">
+                    <span class="badge">Hold Both Sides</span>
+                    <span>Full Thrusters Straight (or Up Arrow)</span>
+                </div>
+                <div class="control-row">
+                    <span class="badge">Fuel &amp; Hub</span>
+                    <span>Fly through blue bay to refuel, sell &amp; upgrade</span>
+                </div>
+            </div>
+
+            <!-- Main Hub Action Buttons -->
+            <div class="button-stack" id="hub-actions">
+                <button class="primary-btn" id="start-btn">PLAY</button>
+                <button class="refuel-btn hidden-section" id="refuel-btn">REFUEL SHIP (0 CR)</button>
+                <button class="market-btn hidden-section" id="open-market-btn">GO TO SPACE MARKETPLACE</button>
+                <button class="secondary-btn hidden-section" id="open-zones-btn">GO TO NEW ZONE</button>
+            </div>
+
+            <!-- Zone Selection View -->
+            <div class="hidden-section" id="zone-select-view">
+                <div class="zone-grid" id="zone-list"></div>
+                <button class="secondary-btn" id="back-from-zones-btn">BACK TO HUB</button>
+            </div>
+
+            <!-- Space Marketplace View -->
+            <div class="hidden-section" id="marketplace-view">
+                <div class="market-tabs">
+                    <button class="tab-btn active" id="tab-sell">SELL CARGO</button>
+                    <button class="tab-btn" id="tab-upgrades">FUEL &amp; SHIP</button>
+                    <button class="tab-btn" id="tab-permits">ZONE PERMITS</button>
+                </div>
+                <div class="market-ticker" id="market-ticker">
+                    Market Demand fluctuates each visit! Pick which asteroids to sell now or hold for higher prices.
+                </div>
+                <div class="market-list" id="market-list"></div>
+                <div class="button-stack">
+                    <button class="primary-btn" id="fly-back-zones-btn">FLY BACK TO ZONES</button>
+                    <button class="secondary-btn" id="back-from-market-btn">BACK TO HUB</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * ASTRO GATHERER
+     * Core Mechanics:
+     * - Speed and turning remain fixed at base handling—upgrades focus on Fuel Tank Capacity, Fuel Efficiency, Extra Fuel Cells, Cargo Hold, and Pusher Bumper.
+     * - Top HUD displays a live "Fuel Tank" bar and numeric readout (100, 90, etc.) alongside flashing red beacon lights on the gatherer ship & audio warning beeps when fuel runs low (<= 28%).
+     * - At the Mothership Hub, click "REFUEL SHIP" to pay credits for gasoline/fuel and launch straight back out to the asteroid field.
+     * - At the Space Marketplace, sell individual asteroids at fluctuating rates, buy extra reserve fuel cells, upgrade fuel capacity/efficiency, and purchase permits for harder zones beyond the initial 3.
+     */
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI References
+    const hudFuelNumEl = document.getElementById('hud-fuel-num');
+    const hudFuelBarEl = document.getElementById('hud-fuel-bar');
+    const cargoEl = document.getElementById('cargo-val');
+    const maxCargoEl = document.getElementById('max-cargo-val');
+    const creditsEl = document.getElementById('credits-val');
+    const waveEl = document.getElementById('wave-val');
+    const overlay = document.getElementById('overlay');
+    const modalTitle = document.getElementById('modal-title');
+    const modalDesc = document.getElementById('modal-desc');
+    const hubStats = document.getElementById('hub-stats');
+    const hubZoneVal = document.getElementById('hub-zone-val');
+    const hubFuelVal = document.getElementById('hub-fuel-val');
+    const hubCargoVal = document.getElementById('hub-cargo-val');
+    const hubCreditsVal = document.getElementById('hub-credits-val');
+    const controlsGuide = document.getElementById('controls-guide');
+    const hubActions = document.getElementById('hub-actions');
+    const startBtn = document.getElementById('start-btn');
+    const refuelBtn = document.getElementById('refuel-btn');
+    const openMarketBtn = document.getElementById('open-market-btn');
+    const openZonesBtn = document.getElementById('open-zones-btn');
+
+    const zoneSelectView = document.getElementById('zone-select-view');
+    const zoneListEl = document.getElementById('zone-list');
+    const backFromZonesBtn = document.getElementById('back-from-zones-btn');
+
+    const marketplaceView = document.getElementById('marketplace-view');
+    const tabSellBtn = document.getElementById('tab-sell');
+    const tabUpgradesBtn = document.getElementById('tab-upgrades');
+    const tabPermitsBtn = document.getElementById('tab-permits');
+    const marketTickerEl = document.getElementById('market-ticker');
+    const marketListEl = document.getElementById('market-list');
+    const flyBackZonesBtn = document.getElementById('fly-back-zones-btn');
+    const backFromMarketBtn = document.getElementById('back-from-market-btn');
+
+    const statusBanner = document.getElementById('status-banner');
+    const leftIndicator = document.getElementById('left-indicator');
+    const rightIndicator = document.getElementById('right-indicator');
+
+    // Web Audio API Synthesizer for Low Fuel Beep & Refuel Sound
+    let audioCtx = null;
+    function ensureAudioContext() {
+        if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+                audioCtx = new AudioContextClass();
+            }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+    }
+
+    function playLowFuelBeep(isCritical = false) {
+        ensureAudioContext();
+        if (!audioCtx) return;
+        try {
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(isCritical ? 980 : 760, now);
+            osc.frequency.exponentialRampToValueAtTime(isCritical ? 640 : 540, now + 0.14);
+
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.17);
+        } catch (e) {}
+    }
+
+    function playRefuelSound() {
+        ensureAudioContext();
+        if (!audioCtx) return;
+        try {
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(360, now);
+            osc.frequency.exponentialRampToValueAtTime(720, now + 0.22);
+
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+        } catch (e) {}
+    }
+
+    // Game State
+    let width = 0;
+    let height = 0;
+    let lastTime = 0;
+    let gameState = 'MENU'; // MENU, DOCKED_HUB, INTRO_ARRIVAL, INTRO_DOORS, INTRO_LAUNCH, PLAYING
+    let currentZone = 1;
+    let unlockedZones = 3; // Player starts with 3 zones unlocked
+    let cargoHold = [];    // Array of collected asteroid objects (max capacity starts at 5)
+    let credits = 20;      // Starting credits so player can afford an early refuel if needed
+    let activeMarketTab = 'SELL'; // SELL, UPGRADES, PERMITS
+    let isInitialized = false;
+
+    // Fuel System State
+    let maxFuel = 100;
+    let currentFuel = 100;
+    let extraFuelCells = 0; // Purchased reserve fuel cells that auto-kick in when main tank empties
+    let lowFuelAlertShown = false;
+    let lowFuelBeepTimer = 0;
+
+    // Zone Definitions (First 3 unlocked at start; Zones 4-6 unlocked via Marketplace permits)
+    const ZONE_CONFIGS = [
+        { id: 1, name: 'Zone 1: Dusty Fringe', rockCount: 6, permitCost: 0, oreWeights: [0.65, 0.25, 0.10], desc: 'Calm drift • Mostly Iron & Gold Ore' },
+        { id: 2, name: 'Zone 2: Azure Belt', rockCount: 7, permitCost: 0, oreWeights: [0.35, 0.45, 0.20], desc: 'Medium density • Rich in Plasma Crystal' },
+        { id: 3, name: 'Zone 3: Crimson Drift', rockCount: 8, permitCost: 0, oreWeights: [0.20, 0.40, 0.40], desc: 'Dense field • High Crimson Core yield' },
+        { id: 4, name: 'Zone 4: Nebula Core', rockCount: 9, permitCost: 180, oreWeights: [0.10, 0.40, 0.50], desc: 'Permit Required • High-value crystals' },
+        { id: 5, name: 'Zone 5: Void Abyss', rockCount: 10, permitCost: 350, oreWeights: [0.05, 0.30, 0.65], desc: 'Permit Required • Rare Crimson veins' },
+        { id: 6, name: 'Zone 6: Nova Rim', rockCount: 12, permitCost: 600, oreWeights: [0.0, 0.25, 0.75], desc: 'Permit Required • Maximum payout sector' }
+    ];
+
+    // Asteroid Ore Types & Fluctuating Market Multipliers
+    const ORE_TYPES = {
+        GOLD: {
+            id: 'GOLD',
+            name: 'Gold Ore Asteroid',
+            basePrice: 20,
+            fill: '#4a5568',
+            stroke: '#cbd5e0',
+            core: '#f6ad55'
+        },
+        PLASMA: {
+            id: 'PLASMA',
+            name: 'Plasma Crystal Asteroid',
+            basePrice: 35,
+            fill: '#2d3748',
+            stroke: '#90cdf4',
+            core: '#4fd1c5'
+        },
+        CRIMSON: {
+            id: 'CRIMSON',
+            name: 'Crimson Core Asteroid',
+            basePrice: 55,
+            fill: '#553c3a',
+            stroke: '#feb2b2',
+            core: '#fc8181'
+        }
+    };
+
+    // Current market multipliers (re-rolled each time you visit the Marketplace)
+    let marketRates = {
+        GOLD: 1.0,
+        PLASMA: 1.0,
+        CRIMSON: 1.0
+    };
+
+    // Ship Upgrades (Speed & turning are locked at base values; upgrades focus on Fuel & Cargo/Pusher)
+    const shipUpgrades = {
+        fuelTank: {
+            id: 'fuelTank',
+            name: 'Expanded Fuel Tank',
+            desc: 'Increases maximum fuel capacity (+35 tank units per level)',
+            level: 0,
+            maxLevel: 5,
+            baseCost: 65,
+            costStep: 55
+        },
+        fuelEfficiency: {
+            id: 'fuelEfficiency',
+            name: 'Eco-Burn Fuel Injectors',
+            desc: 'Reduces thruster fuel burn rate (-14% consumption per level)',
+            level: 0,
+            maxLevel: 4,
+            baseCost: 80,
+            costStep: 70
+        },
+        cargo: {
+            id: 'cargo',
+            name: 'Expanded Cargo Rack',
+            desc: 'Increases max asteroid hold capacity (+1 rock per level)',
+            level: 0,
+            maxLevel: 3,
+            baseCost: 110,
+            costStep: 100
+        },
+        bumper: {
+            id: 'bumper',
+            name: 'Heavy Kinetic Pusher',
+            desc: 'Increases impact push force on heavy rocks without changing ship speed',
+            level: 0,
+            maxLevel: 3,
+            baseCost: 90,
+            costStep: 75
+        }
+    };
+
+    function getMaxCargoCapacity() {
+        return 5 + shipUpgrades.cargo.level;
+    }
+
+    function getMaxFuelCapacity() {
+        return 100 + shipUpgrades.fuelTank.level * 35;
+    }
+
+    function getFuelBurnMultiplier() {
+        return Math.max(0.4, 1 - shipUpgrades.fuelEfficiency.level * 0.14);
+    }
+
+    function getRefuelCost() {
+        const missing = Math.max(0, maxFuel - currentFuel);
+        if (missing < 1) return 0;
+        return Math.max(5, Math.ceil(missing * 0.14));
+    }
+
+    // Input Tracking
+    const input = {
+        leftTouch: false,
+        rightTouch: false,
+        keyLeft: false,
+        keyRight: false,
+        keyUp: false
+    };
+
+    // Background Stars
+    let stars = [];
+
+    // Particles (thruster exhaust & collection sparkles)
+    let particles = [];
+
+    // Floating score popups
+    let popups = [];
+
+    // Active Mothership Claw Retrieval Animations
+    let clawRetrievals = [];
+
+    // Mothership Object (Right side of screen)
+    const mothership = {
+        x: 0,
+        targetX: 0,
+        y: 0,
+        width: 130,
+        height: 300,
+        doorOpenProgress: 0, // 0 = closed, 1 = fully open
+        bayHeight: 110,
+        bayDepth: 75
+    };
+
+    // Player Gatherer Ship (Speed & Turning remain fixed at base handling!)
+    const player = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI, // Facing left initially
+        angularVel: 0,    // Smooth rotational inertia
+        bankAngle: 0,     // Current roll/tilt angle (-1 left to +1 right)
+        bankVel: 0,       // Spring velocity for roll/tilt wobble
+        radius: 16,
+        mass: 1.2,
+        thrustPower: 380, // Locked base thrust speed
+        turnSpeed: 4.15,  // Locked base turn rate
+        drag: 0.985,
+        isThrusting: false,
+        launchTimer: 0
+    };
+
+    // Apply upgrade stats (never modifies speed or turning!)
+    function applyShipUpgradeStats() {
+        const prevMax = maxFuel;
+        maxFuel = getMaxFuelCapacity();
+        if (maxFuel > prevMax) {
+            currentFuel += (maxFuel - prevMax);
+        }
+        currentFuel = Math.min(maxFuel, currentFuel);
+        player.thrustPower = 380; // Fixed speed
+        player.turnSpeed = 4.15;  // Fixed turning
+        player.mass = 1.2 + shipUpgrades.bumper.level * 0.35;
+        updateHudDisplay();
+    }
+
+    // Astro Rocks Array
+    let rocks = [];
+
+    // Resize Handler
+    function resizeCanvas() {
+        width = window.innerWidth || document.documentElement.clientWidth || 800;
+        height = window.innerHeight || document.documentElement.clientHeight || 600;
+        canvas.width = width;
+        canvas.height = height;
+
+        // Adjust Mothership dimensions proportionally for mobile vs desktop
+        mothership.height = Math.min(340, Math.max(210, height * 0.45));
+        mothership.width = Math.min(140, Math.max(95, width * 0.14));
+        mothership.bayHeight = mothership.height * 0.42;
+        mothership.bayDepth = mothership.width * 0.62;
+        mothership.y = height / 2;
+
+        if (gameState !== 'MENU' && gameState !== 'INTRO_ARRIVAL') {
+            mothership.x = width - mothership.width * 0.45;
+        }
+        mothership.targetX = width - mothership.width * 0.45;
+
+        if (stars.length === 0) {
+            initStars();
+        }
+    }
+
+    function initStars() {
+        stars = [];
+        const count = Math.floor((width * height) / 7000);
+        for (let i = 0; i < count; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 2 + 0.5,
+                alpha: Math.random() * 0.7 + 0.3,
+                twinkleSpeed: Math.random() * 2 + 1
+            });
+        }
+    }
+
+    function updateFuelHud() {
+        const fuelDisplay = Math.ceil(currentFuel);
+        const fuelRatio = Math.max(0, Math.min(1, currentFuel / maxFuel));
+        hudFuelNumEl.textContent = extraFuelCells > 0 ? `${fuelDisplay} (+${extraFuelCells})` : `${fuelDisplay}`;
+        hudFuelBarEl.style.width = `${fuelRatio * 100}%`;
+        hudFuelBarEl.classList.toggle('low', fuelRatio <= 0.28);
+    }
+
+    function updateHudDisplay() {
+        updateFuelHud();
+        cargoEl.textContent = cargoHold.length;
+        maxCargoEl.textContent = getMaxCargoCapacity();
+        creditsEl.textContent = credits;
+        waveEl.textContent = currentZone;
+    }
+
+    // Show temporary top banner message
+    let bannerTimeout = null;
+    function showBanner(text, duration = 2200, isWarning = false) {
+        statusBanner.textContent = text;
+        statusBanner.classList.toggle('warning', isWarning);
+        statusBanner.classList.add('visible');
+        clearTimeout(bannerTimeout);
+        if (duration > 0) {
+            bannerTimeout = setTimeout(() => {
+                statusBanner.classList.remove('visible');
+            }, duration);
+        }
+    }
+
+    // Generate Astro Rocks in the left/center space field based on Zone config
+    function spawnAstroRocks(zoneId) {
+        rocks = [];
+        const cfg = ZONE_CONFIGS.find(z => z.id === zoneId) || ZONE_CONFIGS[0];
+        const count = cfg.rockCount;
+        const safeRightBound = width - mothership.width - 90;
+        const safeLeftBound = 55;
+        const safeTopBound = 85;
+        const safeBottomBound = height - 65;
+
+        for (let i = 0; i < count; i++) {
+            const radius = 18 + Math.random() * 12; // 18 to 30px
+            let rx, ry, valid;
+            let attempts = 0;
+
+            do {
+                valid = true;
+                rx = safeLeftBound + Math.random() * Math.max(80, safeRightBound - safeLeftBound);
+                ry = safeTopBound + Math.random() * Math.max(80, safeBottomBound - safeTopBound);
+
+                for (let other of rocks) {
+                    const dist = Math.hypot(rx - other.x, ry - other.y);
+                    if (dist < radius + other.radius + 25) {
+                        valid = false;
+                        break;
+                    }
+                }
+                attempts++;
+            } while (!valid && attempts < 40);
+
+            const vertices = [];
+            const numPoints = 9 + Math.floor(Math.random() * 4);
+            for (let p = 0; p < numPoints; p++) {
+                const theta = (p / numPoints) * Math.PI * 2;
+                const variance = 0.78 + Math.random() * 0.32;
+                vertices.push({
+                    angle: theta,
+                    dist: radius * variance
+                });
+            }
+
+            const roll = Math.random();
+            let oreType = ORE_TYPES.GOLD;
+            if (roll < cfg.oreWeights[0]) {
+                oreType = ORE_TYPES.GOLD;
+            } else if (roll < cfg.oreWeights[0] + cfg.oreWeights[1]) {
+                oreType = ORE_TYPES.PLASMA;
+            } else {
+                oreType = ORE_TYPES.CRIMSON;
+            }
+
+            const sizeBonus = Math.round((radius - 18) * 0.8);
+
+            rocks.push({
+                x: rx,
+                y: ry,
+                vx: (Math.random() - 0.5) * (16 + zoneId * 3),
+                vy: (Math.random() - 0.5) * (16 + zoneId * 3),
+                radius: radius,
+                mass: radius * (0.085 + zoneId * 0.008),
+                rotation: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.8,
+                vertices: vertices,
+                oreType: oreType,
+                baseValue: oreType.basePrice + sizeBonus,
+                style: {
+                    fill: oreType.fill,
+                    stroke: oreType.stroke,
+                    core: oreType.core
+                },
+                grabbedByClaw: false
+            });
+        }
+    }
+
+    // Enter a Zone immediately (no leaving animation)
+    function enterZone(zoneId) {
+        if (width === 0 || height === 0) {
+            resizeCanvas();
+        }
+        currentZone = zoneId;
+        updateHudDisplay();
+
+        particles = [];
+        popups = [];
+        clawRetrievals = [];
+
+        mothership.targetX = width - mothership.width * 0.45;
+        mothership.x = width + mothership.width;
+        mothership.y = height / 2;
+        mothership.doorOpenProgress = 0;
+
+        player.x = mothership.x;
+        player.y = mothership.y;
+        player.vx = 0;
+        player.vy = 0;
+        player.angle = Math.PI;
+        player.angularVel = 0;
+        player.bankAngle = 0;
+        player.bankVel = 0;
+        player.isThrusting = false;
+
+        spawnAstroRocks(zoneId);
+
+        gameState = 'INTRO_ARRIVAL';
+        showBanner(`Entering Zone ${zoneId}...`, 0);
+    }
+
+    // Relaunch the little gatherer ship from inside the Mothership to resume collecting in the current zone
+    function resumeCurrentZone() {
+        if (width === 0 || height === 0) {
+            resizeCanvas();
+        }
+
+        input.leftTouch = false;
+        input.rightTouch = false;
+        input.keyLeft = false;
+        input.keyRight = false;
+        input.keyUp = false;
+        syncControlIndicators();
+
+        player.x = width + player.radius + 10;
+        player.y = mothership.y;
+        player.vx = -310;
+        player.vy = 0;
+        player.angle = Math.PI;
+        player.angularVel = 0;
+        player.bankAngle = 0;
+        player.bankVel = 0;
+        player.isThrusting = true;
+        player.launchTimer = 0.65;
+
+        mothership.doorOpenProgress = 1;
+        gameState = 'INTRO_LAUNCH';
+        showBanner(`Resuming Zone ${currentZone}...`, 2200);
+    }
+
+    // Roll fluctuating market prices when arriving at the Space Marketplace
+    function rollMarketPrices() {
+        const tiers = [0.65, 0.85, 1.0, 1.25, 1.55, 1.85];
+        marketRates.GOLD = tiers[Math.floor(Math.random() * tiers.length)];
+        marketRates.PLASMA = tiers[Math.floor(Math.random() * tiers.length)];
+        marketRates.CRIMSON = tiers[Math.floor(Math.random() * tiers.length)];
+    }
+
+    function getAsteroidMarketPrice(item) {
+        const mult = marketRates[item.oreType.id] || 1.0;
+        return Math.max(5, Math.round(item.baseValue * mult));
+    }
+
+    // Switch sub-views inside the modal overlay
+    function showSubView(viewName) {
+        controlsGuide.classList.add('hidden-section');
+        hubActions.classList.add('hidden-section');
+        zoneSelectView.classList.add('hidden-section');
+        marketplaceView.classList.add('hidden-section');
+        hubStats.classList.remove('hidden-section');
+
+        const fuelDisplay = Math.ceil(currentFuel);
+        const fuelRatio = currentFuel / maxFuel;
+        hubZoneVal.textContent = `Zone ${currentZone}`;
+        hubFuelVal.textContent = extraFuelCells > 0 ? `${fuelDisplay}/${maxFuel} (+${extraFuelCells})` : `${fuelDisplay}/${maxFuel}`;
+        hubFuelVal.classList.toggle('fuel-low-text', fuelRatio <= 0.28);
+        hubCargoVal.textContent = `${cargoHold.length} / ${getMaxCargoCapacity()}`;
+        hubCreditsVal.textContent = `${credits} CR`;
+
+        if (viewName === 'HUB') {
+            modalTitle.textContent = 'MOTHERSHIP HUB';
+            const remaining = rocks.length;
+            let statusLine = `${remaining} Astro Rock${remaining === 1 ? '' : 's'} remaining in Zone ${currentZone}.`;
+            if (fuelRatio <= 0.28) {
+                statusLine = `Fuel Tank is low (${fuelDisplay}/${maxFuel})! Click Refuel Ship before heading back to the asteroid field.`;
+            } else if (cargoHold.length >= getMaxCargoCapacity()) {
+                statusLine = `Cargo hold is FULL (${cargoHold.length}/${getMaxCargoCapacity()})! Visit the Space Marketplace to sell.`;
+            }
+            modalDesc.textContent = statusLine;
+
+            hubActions.classList.remove('hidden-section');
+            startBtn.classList.remove('hidden-section');
+            startBtn.textContent = 'RESUME COLLECTING';
+
+            const refuelCost = getRefuelCost();
+            refuelBtn.classList.remove('hidden-section');
+            if (refuelCost === 0) {
+                refuelBtn.disabled = true;
+                refuelBtn.textContent = `FUEL TANK FULL (${maxFuel})`;
+            } else if (credits < refuelCost) {
+                refuelBtn.disabled = true;
+                refuelBtn.textContent = `REFUEL SHIP (${refuelCost} CR • NEED CREDITS)`;
+            } else {
+                refuelBtn.disabled = false;
+                refuelBtn.textContent = `REFUEL SHIP (${refuelCost} CR)`;
+            }
+
+            openMarketBtn.classList.remove('hidden-section');
+            openMarketBtn.textContent = cargoHold.length > 0
+                ? `GO TO SPACE MARKETPLACE (${cargoHold.length} CARGO)`
+                : 'GO TO SPACE MARKETPLACE';
+            openZonesBtn.classList.remove('hidden-section');
+            openZonesBtn.textContent = 'GO TO NEW ZONE';
+        } else if (viewName === 'ZONES') {
+            modalTitle.textContent = 'SELECT SECTOR ZONE';
+            modalDesc.textContent = 'Pick any unlocked zone to fly into, or unlock new zones at the Space Marketplace.';
+            zoneSelectView.classList.remove('hidden-section');
+            renderZoneList();
+        } else if (viewName === 'MARKET') {
+            modalTitle.textContent = 'SPACE MARKETPLACE';
+            modalDesc.textContent = 'Sell individual asteroids at live market rates, upgrade your fuel tank & buy extra fuel, or unlock new zones.';
+            marketplaceView.classList.remove('hidden-section');
+            renderMarketplace();
+        }
+    }
+
+    // Open the Main Menu Hub when the player flies all the way through the blue zone off-screen right
+    function dockAtMothershipHub() {
+        input.leftTouch = false;
+        input.rightTouch = false;
+        input.keyLeft = false;
+        input.keyRight = false;
+        input.keyUp = false;
+        syncControlIndicators();
+        player.isThrusting = false;
+
+        gameState = 'DOCKED_HUB';
+        showSubView('HUB');
+        statusBanner.classList.remove('visible');
+        overlay.classList.remove('hidden');
+    }
+
+    function renderZoneList() {
+        zoneListEl.innerHTML = '';
+        for (let z of ZONE_CONFIGS) {
+            const isUnlocked = z.id <= unlockedZones;
+            const card = document.createElement('div');
+            card.className = 'zone-card' + (!isUnlocked ? ' locked' : (z.id === currentZone ? ' active-zone' : ''));
+
+            const info = document.createElement('div');
+            const title = document.createElement('div');
+            title.className = 'zone-info-title';
+            title.textContent = isUnlocked ? z.name : `${z.name} (LOCKED)`;
+
+            const sub = document.createElement('div');
+            sub.className = 'zone-info-sub';
+            sub.textContent = isUnlocked ? z.desc : `Requires Zone ${z.id} Permit (${z.permitCost} CR at Marketplace)`;
+
+            info.appendChild(title);
+            info.appendChild(sub);
+
+            const btn = document.createElement('button');
+            btn.className = 'mini-action-btn';
+            if (isUnlocked) {
+                btn.textContent = z.id === currentZone ? 'NEW RUN' : 'FLY TO ZONE';
+                btn.addEventListener('click', () => {
+                    overlay.classList.add('hidden');
+                    enterZone(z.id);
+                });
+            } else {
+                btn.textContent = 'LOCKED';
+                btn.disabled = true;
+            }
+
+            card.appendChild(info);
+            card.appendChild(btn);
+            zoneListEl.appendChild(card);
+        }
+    }
+
+    function setMarketTab(tab) {
+        activeMarketTab = tab;
+        tabSellBtn.classList.toggle('active', tab === 'SELL');
+        tabUpgradesBtn.classList.toggle('active', tab === 'UPGRADES');
+        tabPermitsBtn.classList.toggle('active', tab === 'PERMITS');
+        renderMarketplace();
+    }
+
+    function renderMarketplace() {
+        const fuelDisplay = Math.ceil(currentFuel);
+        const fuelRatio = currentFuel / maxFuel;
+        hubFuelVal.textContent = extraFuelCells > 0 ? `${fuelDisplay}/${maxFuel} (+${extraFuelCells})` : `${fuelDisplay}/${maxFuel}`;
+        hubFuelVal.classList.toggle('fuel-low-text', fuelRatio <= 0.28);
+        hubCargoVal.textContent = `${cargoHold.length} / ${getMaxCargoCapacity()}`;
+        hubCreditsVal.textContent = `${credits} CR`;
+        marketListEl.innerHTML = '';
+
+        if (activeMarketTab === 'SELL') {
+            const gPct = Math.round((marketRates.GOLD - 1) * 100);
+            const pPct = Math.round((marketRates.PLASMA - 1) * 100);
+            const cPct = Math.round((marketRates.CRIMSON - 1) * 100);
+            const fmtRate = (pct) => pct > 0 ? `+${pct}% HIGH` : (pct < 0 ? `${pct}% LOW` : 'NORMAL');
+
+            marketTickerEl.innerHTML = `Live Rates — Gold: <b>${fmtRate(gPct)}</b> • Plasma: <b>${fmtRate(pPct)}</b> • Crimson: <b>${fmtRate(cPct)}</b>`;
+
+            if (cargoHold.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'empty-msg';
+                empty.textContent = 'Your cargo hold is empty. Fly back to the zones to collect more Astro Rocks!';
+                marketListEl.appendChild(empty);
+                return;
+            }
+
+            cargoHold.forEach((item, idx) => {
+                const price = getAsteroidMarketPrice(item);
+                const mult = marketRates[item.oreType.id];
+                let trendHtml = `<span class="trend-flat">Normal Rate</span>`;
+                if (mult >= 1.25) trendHtml = `<span class="trend-up">High Demand!</span>`;
+                else if (mult <= 0.85) trendHtml = `<span class="trend-down">Low Demand</span>`;
+
+                const row = document.createElement('div');
+                row.className = 'market-item';
+
+                const left = document.createElement('div');
+                left.className = 'item-left';
+
+                const swatch = document.createElement('div');
+                swatch.className = 'ore-swatch';
+                swatch.style.backgroundColor = item.oreType.core;
+                swatch.style.borderColor = item.oreType.stroke;
+
+                const textWrap = document.createElement('div');
+                const title = document.createElement('div');
+                title.className = 'item-title';
+                title.textContent = `${item.oreType.name} (${item.sizeLabel})`;
+
+                const desc = document.createElement('div');
+                desc.className = 'item-desc';
+                desc.innerHTML = `Base: ${item.baseValue} CR • ${trendHtml}`;
+
+                textWrap.appendChild(title);
+                textWrap.appendChild(desc);
+                left.appendChild(swatch);
+                left.appendChild(textWrap);
+
+                const sellBtn = document.createElement('button');
+                sellBtn.className = 'sell-item-btn';
+                sellBtn.textContent = `SELL +${price} CR`;
+                sellBtn.addEventListener('click', () => {
+                    credits += price;
+                    cargoHold.splice(idx, 1);
+                    updateHudDisplay();
+                    renderMarketplace();
+                });
+
+                row.appendChild(left);
+                row.appendChild(sellBtn);
+                marketListEl.appendChild(row);
+            });
+        } else if (activeMarketTab === 'UPGRADES') {
+            marketTickerEl.textContent = 'Speed & turning stay locked at standard handling. Buy Extra Fuel Cells or upgrade your Fuel Tank & Cargo!';
+
+            const cellCost = 30;
+            const cellRow = document.createElement('div');
+            cellRow.className = 'market-item';
+
+            const cellText = document.createElement('div');
+            const cellTitle = document.createElement('div');
+            cellTitle.className = 'item-title';
+            cellTitle.textContent = `Extra Reserve Fuel Cell (Owned: ${extraFuelCells})`;
+
+            const cellDesc = document.createElement('div');
+            cellDesc.className = 'item-desc';
+            cellDesc.textContent = 'Auto-refills 60% of your tank in deep space if you run empty!';
+
+            cellText.appendChild(cellTitle);
+            cellText.appendChild(cellDesc);
+
+            const buyCellBtn = document.createElement('button');
+            buyCellBtn.className = 'buy-item-btn';
+            buyCellBtn.textContent = `BUY (${cellCost} CR)`;
+            buyCellBtn.disabled = credits < cellCost;
+            buyCellBtn.addEventListener('click', () => {
+                if (credits >= cellCost) {
+                    credits -= cellCost;
+                    extraFuelCells++;
+                    playRefuelSound();
+                    updateHudDisplay();
+                    renderMarketplace();
+                }
+            });
+
+            cellRow.appendChild(cellText);
+            cellRow.appendChild(buyCellBtn);
+            marketListEl.appendChild(cellRow);
+
+            Object.values(shipUpgrades).forEach((upg) => {
+                const isMax = upg.level >= upg.maxLevel;
+                const cost = upg.baseCost + upg.level * upg.costStep;
+
+                const row = document.createElement('div');
+                row.className = 'market-item';
+
+                const textWrap = document.createElement('div');
+                const title = document.createElement('div');
+                title.className = 'item-title';
+                title.textContent = `${upg.name} (Lv ${upg.level}/${upg.maxLevel})`;
+
+                const desc = document.createElement('div');
+                desc.className = 'item-desc';
+                desc.textContent = upg.desc;
+
+                textWrap.appendChild(title);
+                textWrap.appendChild(desc);
+
+                const buyBtn = document.createElement('button');
+                buyBtn.className = 'buy-item-btn';
+                if (isMax) {
+                    buyBtn.textContent = 'MAXED';
+                    buyBtn.disabled = true;
+                } else {
+                    buyBtn.textContent = `BUY (${cost} CR)`;
+                    buyBtn.disabled = credits < cost;
+                    buyBtn.addEventListener('click', () => {
+                        if (credits >= cost && upg.level < upg.maxLevel) {
+                            credits -= cost;
+                            upg.level++;
+                            applyShipUpgradeStats();
+                            renderMarketplace();
+                        }
+                    });
+                }
+
+                row.appendChild(textWrap);
+                row.appendChild(buyBtn);
+                marketListEl.appendChild(row);
+            });
+        } else if (activeMarketTab === 'PERMITS') {
+            marketTickerEl.textContent = 'You start with 3 zones unlocked. Buy sector permits here to access deeper, higher-paying asteroid zones.';
+
+            ZONE_CONFIGS.filter(z => z.permitCost > 0).forEach((z) => {
+                const isOwned = z.id <= unlockedZones;
+                const prevUnlocked = (z.id - 1) <= unlockedZones;
+
+                const row = document.createElement('div');
+                row.className = 'market-item';
+
+                const textWrap = document.createElement('div');
+                const title = document.createElement('div');
+                title.className = 'item-title';
+                title.textContent = `${z.name} Permit`;
+
+                const desc = document.createElement('div');
+                desc.className = 'item-desc';
+                desc.textContent = z.desc;
+
+                textWrap.appendChild(title);
+                textWrap.appendChild(desc);
+
+                const buyBtn = document.createElement('button');
+                buyBtn.className = 'buy-item-btn';
+                if (isOwned) {
+                    buyBtn.textContent = 'UNLOCKED';
+                    buyBtn.disabled = true;
+                } else if (!prevUnlocked) {
+                    buyBtn.textContent = `UNLOCK ZONE ${z.id - 1} FIRST`;
+                    buyBtn.disabled = true;
+                } else {
+                    buyBtn.textContent = `BUY (${z.permitCost} CR)`;
+                    buyBtn.disabled = credits < z.permitCost;
+                    buyBtn.addEventListener('click', () => {
+                        if (credits >= z.permitCost && unlockedZones < z.id) {
+                            credits -= z.permitCost;
+                            unlockedZones = z.id;
+                            updateHudDisplay();
+                            renderMarketplace();
+                        }
+                    });
+                }
+
+                row.appendChild(textWrap);
+                row.appendChild(buyBtn);
+                marketListEl.appendChild(row);
+            });
+        }
+    }
+
+    // Spawn Exhaust / Sparkle Particles
+    function addParticle(x, y, vx, vy, color, size, life) {
+        particles.push({
+            x, y, vx, vy, color, size,
+            life: life,
+            maxLife: life
+        });
+    }
+
+    function addPopup(x, y, text, color = '#4fd1c5') {
+        popups.push({
+            x, y, text, color,
+            life: 1.2,
+            maxLife: 1.2
+        });
+    }
+
+    // Input Handling (Touch + Mouse + Keyboard)
+    function updateTouchState(touches) {
+        ensureAudioContext();
+        let left = false;
+        let right = false;
+        const halfW = window.innerWidth / 2;
+
+        for (let i = 0; i < touches.length; i++) {
+            if (touches[i].clientX < halfW) {
+                left = true;
+            } else {
+                right = true;
+            }
+        }
+        input.leftTouch = left;
+        input.rightTouch = right;
+        syncControlIndicators();
+    }
+
+    canvas.addEventListener('touchstart', (e) => {
+        if (gameState === 'PLAYING') e.preventDefault();
+        updateTouchState(e.touches);
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+        if (gameState === 'PLAYING') e.preventDefault();
+        updateTouchState(e.touches);
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+        updateTouchState(e.touches);
+    });
+
+    canvas.addEventListener('touchcancel', (e) => {
+        updateTouchState(e.touches);
+    });
+
+    // Mouse fallback for desktop testing
+    canvas.addEventListener('mousedown', (e) => {
+        ensureAudioContext();
+        if (e.clientX < window.innerWidth / 2) {
+            input.leftTouch = true;
+        } else {
+            input.rightTouch = true;
+        }
+        syncControlIndicators();
+    });
+
+    window.addEventListener('mouseup', () => {
+        input.leftTouch = false;
+        input.rightTouch = false;
+        syncControlIndicators();
+    });
+
+    // Keyboard support
+    window.addEventListener('keydown', (e) => {
+        ensureAudioContext();
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') input.keyLeft = true;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') input.keyRight = true;
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') input.keyUp = true;
+        syncControlIndicators();
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') input.keyLeft = false;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') input.keyRight = false;
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') input.keyUp = false;
+        syncControlIndicators();
+    });
+
+    function syncControlIndicators() {
+        const leftActive = input.leftTouch || input.keyLeft || input.keyUp;
+        const rightActive = input.rightTouch || input.keyRight || input.keyUp;
+        leftIndicator.classList.toggle('active', leftActive);
+        rightIndicator.classList.toggle('active', rightActive);
+    }
+
+    // Button Event Listeners
+    startBtn.addEventListener('click', () => {
+        ensureAudioContext();
+        overlay.classList.add('hidden');
+        if (gameState === 'DOCKED_HUB') {
+            resumeCurrentZone();
+        } else {
+            currentFuel = maxFuel;
+            updateFuelHud();
+            enterZone(1);
+        }
+    });
+
+    refuelBtn.addEventListener('click', () => {
+        const cost = getRefuelCost();
+        if (cost > 0 && credits >= cost) {
+            credits -= cost;
+            currentFuel = maxFuel;
+            lowFuelAlertShown = false;
+            playRefuelSound();
+            updateHudDisplay();
+            showSubView('HUB');
+            modalDesc.textContent = `Refueled to ${maxFuel} (-${cost} CR)! Click Resume Collecting to fly back to the asteroid field.`;
+        }
+    });
+
+    openMarketBtn.addEventListener('click', () => {
+        rollMarketPrices();
+        setMarketTab('SELL');
+        showSubView('MARKET');
+    });
+
+    openZonesBtn.addEventListener('click', () => {
+        showSubView('ZONES');
+    });
+
+    backFromZonesBtn.addEventListener('click', () => {
+        showSubView('HUB');
+    });
+
+    backFromMarketBtn.addEventListener('click', () => {
+        showSubView('HUB');
+    });
+
+    flyBackZonesBtn.addEventListener('click', () => {
+        showSubView('ZONES');
+    });
+
+    tabSellBtn.addEventListener('click', () => setMarketTab('SELL'));
+    tabUpgradesBtn.addEventListener('click', () => setMarketTab('UPGRADES'));
+    tabPermitsBtn.addEventListener('click', () => setMarketTab('PERMITS'));
+
+    // Physics & Game Logic Update
+    function update(dt) {
+        if (dt > 0.05) dt = 0.05;
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update floating score popups
+        for (let i = popups.length - 1; i >= 0; i--) {
+            const pop = popups[i];
+            pop.y -= 28 * dt;
+            pop.life -= dt;
+            if (pop.life <= 0) popups.splice(i, 1);
+        }
+
+        // Update mechanical claw retrieval animations
+        updateClawRetrievals(dt);
+
+        // State Machine for Mothership Arrival & Launch Sequence
+        if (gameState === 'INTRO_ARRIVAL') {
+            const diff = mothership.targetX - mothership.x;
+            mothership.x += diff * 3.5 * dt;
+            player.x = mothership.x;
+            player.y = mothership.y;
+
+            if (Math.abs(diff) < 1.5) {
+                mothership.x = mothership.targetX;
+                gameState = 'INTRO_DOORS';
+                showBanner('Opening Hangar Doors...', 0);
+            }
+        } else if (gameState === 'INTRO_DOORS') {
+            mothership.doorOpenProgress += 1.4 * dt;
+            player.x = mothership.x;
+            player.y = mothership.y;
+
+            if (mothership.doorOpenProgress >= 1) {
+                mothership.doorOpenProgress = 1;
+                gameState = 'INTRO_LAUNCH';
+                player.launchTimer = 0.55;
+                player.vx = -260;
+                showBanner(`Zone ${currentZone} • Push up to ${getMaxCargoCapacity()} Rocks into Bay`, 3000);
+            }
+        } else if (gameState === 'INTRO_LAUNCH') {
+            player.launchTimer -= dt;
+            player.x += player.vx * dt;
+            player.vx *= 0.96;
+
+            addParticle(
+                player.x + Math.cos(player.angle + Math.PI) * 16,
+                player.y + Math.sin(player.angle + Math.PI) * 16,
+                (Math.random() - 0.5) * 40 + 80,
+                (Math.random() - 0.5) * 40,
+                '#4fd1c5',
+                3.5,
+                0.35
+            );
+
+            if (player.launchTimer <= 0) {
+                gameState = 'PLAYING';
+            }
+        }
+
+        // Active Gameplay Physics
+        if (gameState === 'PLAYING') {
+            updatePlayerControls(dt);
+            updatePlayerMovement(dt);
+        }
+
+        // Gently animate rocks & check collisions during gameplay
+        if (gameState === 'PLAYING' || gameState === 'INTRO_ARRIVAL' || gameState === 'INTRO_DOORS' || gameState === 'INTRO_LAUNCH' || gameState === 'DOCKED_HUB') {
+            updateRocks(dt);
+        }
+    }
+
+    function updatePlayerControls(dt) {
+        const pressLeft = input.leftTouch || input.keyLeft;
+        const pressRight = input.rightTouch || input.keyRight;
+        const pressUp = input.keyUp;
+
+        player.isThrusting = false;
+        let turnDir = 0;
+
+        const wantsStraight = (pressLeft && pressRight) || pressUp;
+        const wantsLeft = !wantsStraight && pressLeft;
+        const wantsRight = !wantsStraight && pressRight;
+        const wantsBurn = wantsStraight || wantsLeft || wantsRight;
+
+        // Auto-deploy Extra Reserve Fuel Cell if main tank runs empty
+        if (currentFuel <= 0 && extraFuelCells > 0) {
+            extraFuelCells--;
+            currentFuel = maxFuel * 0.6;
+            lowFuelAlertShown = false;
+            playRefuelSound();
+            addPopup(player.x, player.y - 22, 'RESERVE FUEL CELL USED!', '#48bb78');
+            showBanner(`Reserve Fuel Cell Activated! (${extraFuelCells} left)`, 2400);
+        }
+
+        const hasFuel = currentFuel > 0;
+
+        if (hasFuel) {
+            if (wantsStraight) {
+                player.isThrusting = true;
+                const boost = player.thrustPower * 1.25;
+                player.vx += Math.cos(player.angle) * boost * dt;
+                player.vy += Math.sin(player.angle) * boost * dt;
+                currentFuel = Math.max(0, currentFuel - 4.2 * getFuelBurnMultiplier() * dt);
+            } else if (wantsLeft) {
+                turnDir = -1;
+                player.isThrusting = true;
+                player.vx += Math.cos(player.angle) * (player.thrustPower * 0.65) * dt;
+                player.vy += Math.sin(player.angle) * (player.thrustPower * 0.65) * dt;
+                currentFuel = Math.max(0, currentFuel - 2.9 * getFuelBurnMultiplier() * dt);
+            } else if (wantsRight) {
+                turnDir = 1;
+                player.isThrusting = true;
+                player.vx += Math.cos(player.angle) * (player.thrustPower * 0.65) * dt;
+                player.vy += Math.sin(player.angle) * (player.thrustPower * 0.65) * dt;
+                currentFuel = Math.max(0, currentFuel - 2.9 * getFuelBurnMultiplier() * dt);
+            }
+        } else {
+            if (wantsLeft) turnDir = -0.45;
+            else if (wantsRight) turnDir = 0.45;
+            if (wantsBurn) {
+                player.vx += Math.cos(player.angle) * (player.thrustPower * 0.16) * dt;
+                player.vy += Math.sin(player.angle) * (player.thrustPower * 0.16) * dt;
+            }
+        }
+
+        updateFuelHud();
+
+        // Low Fuel Warning Audio Beep & Banner Notification (<= 28% fuel)
+        const fuelRatio = currentFuel / maxFuel;
+        if (fuelRatio <= 0.28) {
+            if (!lowFuelAlertShown) {
+                lowFuelAlertShown = true;
+                showBanner('LOW FUEL! Fly back through the Blue Bay to Refuel!', 3800, true);
+            }
+            lowFuelBeepTimer -= dt;
+            if (lowFuelBeepTimer <= 0) {
+                playLowFuelBeep(fuelRatio <= 0.12);
+                lowFuelBeepTimer = fuelRatio <= 0.12 ? 0.65 : 1.15;
+            }
+        } else {
+            lowFuelAlertShown = false;
+            lowFuelBeepTimer = 0;
+        }
+
+        // Fixed turning speed & spring-damped wobble
+        const targetAngularVel = turnDir * player.turnSpeed;
+        const turnResponsiveness = turnDir !== 0 ? 12.5 : 9.0;
+        player.angularVel += (targetAngularVel - player.angularVel) * Math.min(1, turnResponsiveness * dt);
+        player.angle += player.angularVel * dt;
+
+        const targetBank = turnDir * 0.62;
+        const springStiffness = 58.0;
+        const springDamping = 6.2;
+        const springForce = (targetBank - player.bankAngle) * springStiffness - player.bankVel * springDamping;
+        player.bankVel += springForce * dt;
+        player.bankAngle += player.bankVel * dt;
+
+        if (player.isThrusting) {
+            const exhaustX = player.x - Math.cos(player.angle) * (player.radius + 2);
+            const exhaustY = player.y - Math.sin(player.angle) * (player.radius + 2);
+            const spread = (Math.random() - 0.5) * 0.6;
+            const speed = 110 + Math.random() * 60;
+
+            addParticle(
+                exhaustX,
+                exhaustY,
+                player.vx - Math.cos(player.angle + spread) * speed,
+                player.vy - Math.sin(player.angle + spread) * speed,
+                fuelRatio <= 0.28 ? '#fc8181' : (Math.random() > 0.4 ? '#4fd1c5' : '#f6ad55'),
+                3 + Math.random() * 2.5,
+                0.28
+            );
+        }
+    }
+
+    function updatePlayerMovement(dt) {
+        player.vx *= Math.pow(player.drag, dt * 60);
+        player.vy *= Math.pow(player.drag, dt * 60);
+
+        const speed = Math.hypot(player.vx, player.vy);
+        const maxSpeed = 360;
+        if (speed > maxSpeed) {
+            player.vx = (player.vx / speed) * maxSpeed;
+            player.vy = (player.vy / speed) * maxSpeed;
+        }
+
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        const margin = player.radius + 6;
+        if (player.x < margin) {
+            player.x = margin;
+            player.vx = Math.abs(player.vx) * 0.5;
+        }
+        if (player.y < margin + 55) {
+            player.y = margin + 55;
+            player.vy = Math.abs(player.vy) * 0.5;
+        }
+        if (player.y > height - margin) {
+            player.y = height - margin;
+            player.vy = -Math.abs(player.vy) * 0.5;
+        }
+
+        // Handle Mothership Hull vs Open Blue Hangar Tunnel for Player
+        const shipLeftEdge = mothership.x - mothership.width / 2;
+        const bayTop = mothership.y - (mothership.bayHeight / 2) * mothership.doorOpenProgress;
+        const bayBottom = mothership.y + (mothership.bayHeight / 2) * mothership.doorOpenProgress;
+
+        if (player.x + player.radius > shipLeftEdge) {
+            if (mothership.doorOpenProgress > 0.8 &&
+                player.y > bayTop + player.radius * 0.4 &&
+                player.y < bayBottom - player.radius * 0.4) {
+                const tunnelTopLimit = bayTop + player.radius + 4;
+                const tunnelBottomLimit = bayBottom - player.radius - 4;
+                if (player.y < tunnelTopLimit) {
+                    player.y = tunnelTopLimit;
+                    player.vy = Math.max(0, player.vy);
+                } else if (player.y > tunnelBottomLimit) {
+                    player.y = tunnelBottomLimit;
+                    player.vy = Math.min(0, player.vy);
+                }
+
+                if (player.x - player.radius > width + 8) {
+                    dockAtMothershipHub();
+                }
+            } else {
+                player.x = shipLeftEdge - player.radius;
+                player.vx = -Math.abs(player.vx) * 0.5;
+            }
+        }
+    }
+
+    function updateRocks(dt) {
+        const shipLeftEdge = mothership.x - mothership.width / 2;
+        const bayTop = mothership.y - (mothership.bayHeight / 2) * mothership.doorOpenProgress;
+        const bayBottom = mothership.y + (mothership.bayHeight / 2) * mothership.doorOpenProgress;
+
+        for (let i = rocks.length - 1; i >= 0; i--) {
+            const r = rocks[i];
+
+            if (r.grabbedByClaw) continue;
+
+            r.vx *= Math.pow(0.992, dt * 60);
+            r.vy *= Math.pow(0.992, dt * 60);
+
+            r.x += r.vx * dt;
+            r.y += r.vy * dt;
+            r.rotation += r.rotSpeed * dt;
+
+            if (r.x - r.radius < 12) {
+                r.x = 12 + r.radius;
+                r.vx = Math.abs(r.vx) * 0.7;
+            }
+            if (r.y - r.radius < 65) {
+                r.y = 65 + r.radius;
+                r.vy = Math.abs(r.vy) * 0.7;
+            }
+            if (r.y + r.radius > height - 12) {
+                r.y = height - 12 - r.radius;
+                r.vy = -Math.abs(r.vy) * 0.7;
+            }
+
+            if (gameState === 'PLAYING') {
+                const dx = r.x - player.x;
+                const dy = r.y - player.y;
+                const dist = Math.hypot(dx, dy);
+                const minDist = r.radius + player.radius;
+
+                if (dist < minDist && dist > 0) {
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+
+                    const overlap = minDist - dist;
+                    r.x += nx * overlap * 0.75;
+                    r.y += ny * overlap * 0.75;
+                    player.x -= nx * overlap * 0.25;
+                    player.y -= ny * overlap * 0.25;
+
+                    const rvx = r.vx - player.vx;
+                    const rvy = r.vy - player.vy;
+                    const velAlongNormal = rvx * nx + rvy * ny;
+
+                    if (velAlongNormal < 0) {
+                        const restitution = 0.78;
+                        let impulse = -(1 + restitution) * velAlongNormal;
+                        impulse /= (1 / player.mass + 1 / r.mass);
+
+                        const pushAssist = (player.isThrusting ? 1.25 : 1.0) + shipUpgrades.bumper.level * 0.1;
+
+                        const impulseX = impulse * nx * pushAssist;
+                        const impulseY = impulse * ny * pushAssist;
+
+                        r.vx += impulseX / r.mass;
+                        r.vy += impulseY / r.mass;
+                        player.vx -= (impulseX / player.mass) * 0.65;
+                        player.vy -= (impulseY / player.mass) * 0.65;
+
+                        const contactX = player.x + nx * player.radius;
+                        const contactY = player.y + ny * player.radius;
+                        for (let s = 0; s < 5; s++) {
+                            addParticle(
+                                contactX,
+                                contactY,
+                                (Math.random() - 0.5) * 120,
+                                (Math.random() - 0.5) * 120,
+                                '#fbd38d',
+                                2.5,
+                                0.25
+                            );
+                        }
+                    }
+                }
+            }
+
+            for (let j = i - 1; j >= 0; j--) {
+                const r2 = rocks[j];
+                if (r2.grabbedByClaw) continue;
+                const dx = r2.x - r.x;
+                const dy = r2.y - r.y;
+                const dist = Math.hypot(dx, dy);
+                const minDist = r.radius + r2.radius;
+
+                if (dist < minDist && dist > 0) {
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    const overlap = minDist - dist;
+
+                    r.x -= nx * overlap * 0.5;
+                    r.y -= ny * overlap * 0.5;
+                    r2.x += nx * overlap * 0.5;
+                    r2.y += ny * overlap * 0.5;
+
+                    const rvx = r2.vx - r.vx;
+                    const rvy = r2.vy - r.vy;
+                    const velAlongNormal = rvx * nx + rvy * ny;
+
+                    if (velAlongNormal < 0) {
+                        const restitution = 0.85;
+                        let impulse = -(1 + restitution) * velAlongNormal;
+                        impulse /= (1 / r.mass + 1 / r2.mass);
+
+                        r.vx -= (impulse * nx) / r.mass;
+                        r.vy -= (impulse * ny) / r.mass;
+                        r2.vx += (impulse * nx) / r2.mass;
+                        r2.vy += (impulse * ny) / r2.mass;
+                    }
+                }
+            }
+
+            if (r.x + r.radius > shipLeftEdge) {
+                if (mothership.doorOpenProgress > 0.8 && r.y > bayTop && r.y < bayBottom) {
+                    if (r.x > shipLeftEdge + 18) {
+                        const activeClaws = clawRetrievals.length;
+                        if (cargoHold.length + activeClaws < getMaxCargoCapacity()) {
+                            triggerClawCapture(r, shipLeftEdge);
+                        } else {
+                            r.x = shipLeftEdge + 16;
+                            r.vx = -Math.max(85, Math.abs(r.vx) * 0.75);
+                            showBanner(`Cargo Hold Full (${getMaxCargoCapacity()}/${getMaxCargoCapacity()})! Fly into Bay to Dock & Sell!`, 2600);
+                        }
+                        continue;
+                    }
+                } else {
+                    r.x = shipLeftEdge - r.radius;
+                    r.vx = -Math.abs(r.vx) * 0.75;
+                }
+            }
+        }
+    }
+
+    function triggerClawCapture(rock, shipLeftEdge) {
+        rock.grabbedByClaw = true;
+        rock.x = Math.max(shipLeftEdge + 18, Math.min(shipLeftEdge + 34, rock.x));
+        rock.vx = 0;
+        rock.vy = 0;
+
+        const clampedOffsetY = Math.max(-mothership.bayHeight * 0.25, Math.min(mothership.bayHeight * 0.25, rock.y - mothership.y));
+        const offScreenAnchorX = width + 75;
+
+        clawRetrievals.push({
+            rock: rock,
+            phase: 'EXTEND',
+            progress: 0,
+            anchorOffsetY: clampedOffsetY,
+            anchorX: offScreenAnchorX,
+            clawX: offScreenAnchorX,
+            clawY: mothership.y + clampedOffsetY,
+            gripOpen: 1.0
+        });
+    }
+
+    function updateClawRetrievals(dt) {
+        const shipLeftEdge = mothership.x - mothership.width / 2;
+
+        for (let i = clawRetrievals.length - 1; i >= 0; i--) {
+            const c = clawRetrievals[i];
+            const r = c.rock;
+            const anchorX = width + 75;
+            const anchorY = mothership.y + c.anchorOffsetY;
+            c.anchorX = anchorX;
+
+            if (c.phase === 'EXTEND') {
+                c.progress += dt / 0.65;
+                const t = Math.min(1, c.progress);
+                const ease = 1 - Math.pow(1 - t, 3);
+
+                c.clawX = anchorX + (r.x - anchorX) * ease;
+                c.clawY = anchorY + (r.y - anchorY) * ease;
+                c.gripOpen = 1.0 - 0.15 * ease;
+
+                if (t >= 1) {
+                    c.phase = 'CLAMP';
+                    c.progress = 0;
+
+                    const dx = r.x - anchorX;
+                    const dy = r.y - anchorY;
+                    const angle = Math.atan2(dy, dx);
+                    const perpX = -Math.sin(angle);
+                    const perpY = Math.cos(angle);
+
+                    for (let side of [-1, 1]) {
+                        const contactX = r.x + perpX * r.radius * side;
+                        const contactY = r.y + perpY * r.radius * side;
+                        for (let s = 0; s < 5; s++) {
+                            addParticle(
+                                contactX,
+                                contactY,
+                                (Math.random() - 0.5) * 120,
+                                (Math.random() - 0.5) * 120,
+                                '#63b3ed',
+                                3,
+                                0.35
+                            );
+                        }
+                    }
+                }
+            } else if (c.phase === 'CLAMP') {
+                c.clawX = r.x;
+                c.clawY = r.y;
+                c.progress += dt / 0.28;
+                const t = Math.min(1, c.progress);
+                c.gripOpen = 0.85 * (1 - t);
+
+                if (t >= 1) {
+                    c.phase = 'RETRACT';
+                    c.progress = 0;
+                    c.grabStartX = r.x;
+                    c.grabStartY = r.y;
+                }
+            } else if (c.phase === 'RETRACT') {
+                const offScreenTargetX = width + r.radius + 45;
+                c.progress += dt / 0.75;
+                const t = Math.min(1, c.progress);
+                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+                c.clawX = c.grabStartX + (offScreenTargetX - c.grabStartX) * ease;
+                c.clawY = c.grabStartY + (anchorY - c.grabStartY) * ease;
+                r.x = c.clawX;
+                r.y = c.clawY;
+                c.gripOpen = 0;
+
+                if (Math.random() < 0.55) {
+                    addParticle(
+                        r.x,
+                        r.y,
+                        (Math.random() - 0.5) * 50,
+                        (Math.random() - 0.5) * 50,
+                        '#4fd1c5',
+                        2.5,
+                        0.3
+                    );
+                }
+
+                if (t >= 1 || r.x - r.radius > width + 10) {
+                    const rockIdx = rocks.indexOf(r);
+                    if (rockIdx !== -1) {
+                        collectRock(rockIdx, shipLeftEdge, anchorY);
+                    }
+                    clawRetrievals.splice(i, 1);
+                }
+            }
+        }
+    }
+
+    function collectRock(index, shipLeftEdge, bayY) {
+        const r = rocks[index];
+        const sizeLabel = r.radius > 25 ? 'Large' : (r.radius > 21 ? 'Medium' : 'Small');
+
+        if (cargoHold.length < getMaxCargoCapacity()) {
+            cargoHold.push({
+                oreType: r.oreType,
+                baseValue: r.baseValue,
+                sizeLabel: sizeLabel
+            });
+        }
+        updateHudDisplay();
+
+        const displayY = typeof bayY === 'number' ? bayY : r.y;
+        const bayMouthX = typeof shipLeftEdge === 'number' ? shipLeftEdge : (mothership.x - mothership.width / 2);
+
+        for (let p = 0; p < 18; p++) {
+            addParticle(
+                bayMouthX + 20,
+                displayY,
+                -(40 + Math.random() * 140),
+                (Math.random() - 0.5) * 160,
+                r.style.core,
+                4,
+                0.55
+            );
+        }
+
+        addPopup(bayMouthX - 25, displayY, `+1 ${r.oreType.id}`, r.style.core);
+        rocks.splice(index, 1);
+
+        if (cargoHold.length >= getMaxCargoCapacity() && gameState === 'PLAYING') {
+            showBanner(`Cargo Hold Full (${cargoHold.length}/${getMaxCargoCapacity()})! Fly into Blue Bay to Dock & Sell!`, 4200);
+        }
+    }
+
+    // Rendering Functions
+    function draw() {
+        ctx.fillStyle = '#070913';
+        ctx.fillRect(0, 0, width, height);
+
+        drawStars();
+        drawMothershipBayBack();
+        drawRocks();
+        drawClawRetrievals();
+        drawParticles();
+        drawPlayer();
+        drawMothershipHullAndDoors();
+        drawPopups();
+    }
+
+    function drawStars() {
+        const now = performance.now() * 0.002;
+        for (let s of stars) {
+            const twinkle = 0.65 + 0.35 * Math.sin(now * s.twinkleSpeed + s.x);
+            ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha * twinkle})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    function drawMothershipBayBack() {
+        const left = mothership.x - mothership.width / 2;
+        const top = mothership.y - mothership.height / 2;
+
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(left + 6, top + 12, width - left, mothership.height - 24);
+
+        if (mothership.doorOpenProgress > 0.1) {
+            const pulse = 0.45 + 0.3 * Math.sin(performance.now() * 0.006);
+            const openHalf = (mothership.bayHeight / 2) * mothership.doorOpenProgress;
+
+            ctx.save();
+            ctx.strokeStyle = `rgba(79, 209, 197, ${pulse * mothership.doorOpenProgress})`;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 8]);
+
+            ctx.beginPath();
+            ctx.moveTo(left - 55, mothership.y - openHalf - 18);
+            ctx.lineTo(left + 25, mothership.y - openHalf + 8);
+            ctx.moveTo(left - 55, mothership.y + openHalf + 18);
+            ctx.lineTo(left + 25, mothership.y + openHalf - 8);
+            ctx.stroke();
+            ctx.restore();
+
+            const zoneLeft = left + 12;
+            const zoneWidth = Math.max(mothership.bayDepth + 20, width - zoneLeft + 10);
+            const zoneGrad = ctx.createLinearGradient(zoneLeft, 0, width, 0);
+            zoneGrad.addColorStop(0, `rgba(79, 209, 197, ${0.18 * mothership.doorOpenProgress})`);
+            zoneGrad.addColorStop(0.45, `rgba(66, 153, 225, ${0.44 * pulse * mothership.doorOpenProgress})`);
+            zoneGrad.addColorStop(1, `rgba(79, 209, 197, ${0.62 * mothership.doorOpenProgress})`);
+
+            ctx.fillStyle = zoneGrad;
+            ctx.fillRect(zoneLeft, mothership.y - openHalf + 4, zoneWidth, Math.max(0, openHalf * 2 - 8));
+
+            if (mothership.doorOpenProgress > 0.85) {
+                ctx.save();
+                ctx.fillStyle = `rgba(230, 255, 250, ${0.4 * pulse})`;
+                ctx.font = 'bold 11px sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('HUB DOCK >>>', width - 10, mothership.y + 4);
+                ctx.restore();
+            }
+
+            const grad = ctx.createRadialGradient(
+                left + mothership.bayDepth, mothership.y, 5,
+                left + mothership.bayDepth, mothership.y, mothership.bayHeight * 0.75
+            );
+            grad.addColorStop(0, `rgba(79, 209, 197, ${0.5 * mothership.doorOpenProgress})`);
+            grad.addColorStop(1, 'rgba(79, 209, 197, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(left, mothership.y - mothership.bayHeight / 2, width - left, mothership.bayHeight);
+        }
+    }
+
+    function drawClawRetrievals() {
+        if (clawRetrievals.length === 0) return;
+
+        for (let c of clawRetrievals) {
+            const anchorX = c.anchorX;
+            const anchorY = mothership.y + c.anchorOffsetY;
+            const r = c.rock;
+            const dx = c.clawX - anchorX;
+            const dy = c.clawY - anchorY;
+            const angle = Math.atan2(dy, dx);
+            const dist = Math.hypot(dx, dy);
+
+            const wristStandOff = r.radius + 11;
+            const wristX = c.clawX - Math.cos(angle) * wristStandOff;
+            const wristY = c.clawY - Math.sin(angle) * wristStandOff;
+
+            ctx.save();
+            ctx.lineCap = 'round';
+
+            ctx.strokeStyle = '#4a5568';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(anchorX, anchorY);
+            ctx.lineTo(anchorX + (wristX - anchorX) * 0.58, anchorY + (wristY - anchorY) * 0.58);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#cbd5e0';
+            ctx.lineWidth = 5.5;
+            ctx.beginPath();
+            ctx.moveTo(anchorX, anchorY);
+            ctx.lineTo(wristX, wristY);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#4fd1c5';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(anchorX, anchorY);
+            ctx.lineTo(wristX, wristY);
+            ctx.stroke();
+
+            if (dist > 35) {
+                const jointX = anchorX + (wristX - anchorX) * 0.58;
+                const jointY = anchorY + (wristY - anchorY) * 0.58;
+                ctx.fillStyle = '#2d3748';
+                ctx.strokeStyle = '#63b3ed';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(jointX, jointY, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            ctx.translate(c.clawX, c.clawY);
+            ctx.rotate(angle);
+
+            const clampedRadius = r.radius + 2.5;
+            const openClearance = clampedRadius + c.gripOpen * 15;
+            const elbowRadius = openClearance + 4;
+            const tipX = 4 - c.gripOpen * 5;
+
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            ctx.strokeStyle = '#edf2f7';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-wristStandOff, -3);
+            ctx.lineTo(-wristStandOff * 0.55, -elbowRadius);
+            ctx.quadraticCurveTo(-2, -openClearance - 2, tipX, -openClearance);
+            ctx.stroke();
+
+            ctx.fillStyle = '#f6ad55';
+            ctx.beginPath();
+            ctx.arc(tipX, -openClearance, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#edf2f7';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-wristStandOff, 3);
+            ctx.lineTo(-wristStandOff * 0.55, elbowRadius);
+            ctx.quadraticCurveTo(-2, openClearance + 2, tipX, openClearance);
+            ctx.stroke();
+
+            ctx.fillStyle = '#f6ad55';
+            ctx.beginPath();
+            ctx.arc(tipX, openClearance, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#2b6cb0';
+            ctx.strokeStyle = '#63b3ed';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(-wristStandOff, 0, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.restore();
+        }
+    }
+
+    function drawMothershipHullAndDoors() {
+        const left = mothership.x - mothership.width / 2;
+        const top = mothership.y - mothership.height / 2;
+        const bottom = mothership.y + mothership.height / 2;
+        const openOffset = (mothership.bayHeight / 2) * mothership.doorOpenProgress;
+
+        ctx.save();
+
+        const doorMaxHalf = mothership.bayHeight / 2;
+        const currentDoorHeight = Math.max(0, doorMaxHalf - openOffset);
+
+        ctx.fillStyle = '#2b6cb0';
+        ctx.strokeStyle = '#63b3ed';
+        ctx.lineWidth = 2;
+
+        if (currentDoorHeight > 0.5) {
+            ctx.fillRect(left + 8, mothership.y - doorMaxHalf, 14, currentDoorHeight);
+            ctx.strokeRect(left + 8, mothership.y - doorMaxHalf, 14, currentDoorHeight);
+
+            ctx.fillRect(left + 8, mothership.y + openOffset, 14, currentDoorHeight);
+            ctx.strokeRect(left + 8, mothership.y + openOffset, 14, currentDoorHeight);
+        }
+
+        const upperHullHeight = (mothership.height - mothership.bayHeight) / 2;
+        const hullGrad = ctx.createLinearGradient(left, 0, left + mothership.width, 0);
+        hullGrad.addColorStop(0, '#2d3748');
+        hullGrad.addColorStop(0.5, '#1a202c');
+        hullGrad.addColorStop(1, '#171923');
+
+        ctx.fillStyle = hullGrad;
+        ctx.strokeStyle = '#4a5568';
+        ctx.lineWidth = 2.5;
+
+        ctx.beginPath();
+        ctx.moveTo(left + 20, top);
+        ctx.lineTo(left + mothership.width + 20, top - 20);
+        ctx.lineTo(left + mothership.width + 20, top + upperHullHeight);
+        ctx.lineTo(left, top + upperHullHeight);
+        ctx.lineTo(left, top + 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(left, bottom - upperHullHeight);
+        ctx.lineTo(left + mothership.width + 20, bottom - upperHullHeight);
+        ctx.lineTo(left + mothership.width + 20, bottom + 20);
+        ctx.lineTo(left + 20, bottom);
+        ctx.lineTo(left, bottom - 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = mothership.doorOpenProgress >= 1 ? '#4fd1c5' : '#f6ad55';
+        ctx.beginPath();
+        ctx.arc(left + 14, top + upperHullHeight - 14, 4, 0, Math.PI * 2);
+        ctx.arc(left + 14, bottom - upperHullHeight + 14, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    function drawRocks() {
+        for (let r of rocks) {
+            ctx.save();
+            ctx.translate(r.x, r.y);
+            ctx.rotate(r.rotation);
+
+            ctx.beginPath();
+            for (let i = 0; i < r.vertices.length; i++) {
+                const v = r.vertices[i];
+                const vx = Math.cos(v.angle) * v.dist;
+                const vy = Math.sin(v.angle) * v.dist;
+                if (i === 0) ctx.moveTo(vx, vy);
+                else ctx.lineTo(vx, vy);
+            }
+            ctx.closePath();
+
+            ctx.fillStyle = r.style.fill;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = r.grabbedByClaw ? '#4fd1c5' : r.style.stroke;
+            ctx.stroke();
+
+            ctx.fillStyle = r.style.core;
+            ctx.beginPath();
+            ctx.arc(0, 0, r.radius * 0.34, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    function drawPlayer() {
+        if (gameState === 'MENU' || gameState === 'INTRO_ARRIVAL' || gameState === 'INTRO_DOORS' || gameState === 'DOCKED_HUB') return;
+
+        const fuelRatio = currentFuel / maxFuel;
+        const isLowFuel = fuelRatio <= 0.28;
+        const flashRate = fuelRatio <= 0.12 ? 0.018 : 0.01;
+        const redFlashOn = isLowFuel && Math.sin(performance.now() * flashRate) > 0;
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.angle + player.bankAngle * 0.14);
+
+        const rollCos = Math.cos(player.bankAngle);
+        const wingScaleY = 0.65 + 0.35 * Math.abs(rollCos);
+        const bankShiftY = Math.sin(player.bankAngle) * 3.8;
+
+        if (redFlashOn) {
+            ctx.fillStyle = 'rgba(245, 101, 101, 0.25)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 26, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        if (player.isThrusting) {
+            ctx.fillStyle = isLowFuel ? 'rgba(245, 101, 101, 0.38)' : 'rgba(79, 209, 197, 0.35)';
+            ctx.beginPath();
+            ctx.arc(-16, 0, 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = '#edf2f7';
+        ctx.strokeStyle = redFlashOn ? '#fc8181' : '#4fd1c5';
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+        ctx.moveTo(16, -6 * wingScaleY);
+        ctx.lineTo(16, 6 * wingScaleY);
+        ctx.lineTo(-8, 13 * wingScaleY);
+        ctx.lineTo(-14, 6 * wingScaleY);
+        ctx.lineTo(-14, -6 * wingScaleY);
+        ctx.lineTo(-8, -13 * wingScaleY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#cbd5e0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(14, bankShiftY * 0.5);
+        ctx.lineTo(-13, bankShiftY * 0.8);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#f6ad55';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(17, -7 * wingScaleY);
+        ctx.lineTo(17, 7 * wingScaleY);
+        ctx.stroke();
+
+        ctx.fillStyle = redFlashOn ? '#e53e3e' : '#3182ce';
+        ctx.beginPath();
+        ctx.ellipse(2, bankShiftY, 6, 4 * (0.8 + 0.2 * Math.abs(rollCos)), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isLowFuel) {
+            ctx.fillStyle = redFlashOn ? '#ff2a2a' : 'rgba(229, 62, 62, 0.25)';
+            ctx.beginPath();
+            ctx.arc(-8, -13 * wingScaleY, redFlashOn ? 3.5 : 2, 0, Math.PI * 2);
+            ctx.arc(-8, 13 * wingScaleY, redFlashOn ? 3.5 : 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    function drawParticles() {
+        for (let p of particles) {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    function drawPopups() {
+        for (let pop of popups) {
+            const alpha = Math.max(0, pop.life / pop.maxLife);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillStyle = pop.color;
+            ctx.textAlign = 'center';
+            ctx.fillText(pop.text, pop.x, pop.y);
+            ctx.restore();
+        }
+    }
+
+    // Main Animation Loop
+    function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = (timestamp - lastTime) / 1000;
+        lastTime = timestamp;
+
+        update(dt);
+        draw();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function initGame() {
+        if (isInitialized) return;
+        isInitialized = true;
+        resizeCanvas();
+        applyShipUpgradeStats();
+        requestAnimationFrame(gameLoop);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initGame);
+    } else {
+        initGame();
+    }
+    window.addEventListener('load', initGame);
+</script>
+</body>
+</html>
